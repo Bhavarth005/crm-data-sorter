@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pikorua CRM Leads Sorter</title>
+    <!-- Use Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #10b981;
+            --danger: #ef4444;
+            --modal-bg: #1e293b;
+        }
+
+        * {
+            box-sizing: border-box;
+            scrollbar-width: none;
+        }
+        *::-webkit-scrollbar {
+            display: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            padding: 2rem 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            padding: 2rem;
+            position: relative;
+        }
+
+        .header-actions {
+            position: absolute;
+            top: 2rem;
+            right: 2rem;
+            z-index: 10;
+        }
+
+        .btn-icon {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--glass-border);
+            color: white;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1.2rem;
+        }
+
+        .btn-icon:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: rotate(30deg);
+        }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 2.5rem;
+            box-shadow: var(--glass-shadow);
+            text-align: center;
+            position: relative;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-top: 0;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(to right, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        p.subtitle {
+            color: var(--text-muted);
+            margin-bottom: 2.5rem;
+            font-size: 1.1rem;
+        }
+
+        .upload-area {
+            border: 2px dashed var(--glass-border);
+            border-radius: 16px;
+            padding: 3rem 2rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .upload-area:hover, .upload-area.dragover {
+            border-color: var(--primary);
+            background: rgba(99, 102, 241, 0.1);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: var(--primary);
+        }
+
+        .upload-text {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-hint {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        input[type="file"] {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .status-area {
+            margin-top: 2rem;
+            display: none;
+            flex-direction: column;
+            gap: 1.5rem;
+            text-align: left;
+        }
+
+        .status-area.visible {
+            display: flex;
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+        }
+
+        .stat-card {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin: 0.5rem 0 1rem 0;
+        }
+
+        .stat-value.good { color: var(--success); }
+        .stat-value.bad { color: var(--danger); }
+        .stat-value.unclassified { color: #f59e0b; }
+
+        /* Generic Section Boxes (Filters, Columns) */
+        .box-section {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--glass-border);
+        }
+        
+        .box-section h3 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+            font-size: 1.1rem;
+            border-bottom: 1px solid var(--glass-border);
+            padding-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .filter-row {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+            animation: fadeIn 0.3s ease;
+        }
+        .filter-row select {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--glass-border);
+            border-radius: 6px;
+            padding: 0.5rem;
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            width: 0;
+        }
+        .filter-row select option {
+            background: var(--modal-bg);
+        }
+        .btn-remove-filter {
+            background: rgba(239, 68, 68, 0.2);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 6px;
+            padding: 0 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-remove-filter:hover {
+            background: var(--danger);
+            color: white;
+        }
+
+        /* Multi-Select */
+        .multi-select-container { position: relative; width: 100%; font-family: 'Outfit', sans-serif; }
+        .multi-select-btn { background: rgba(0, 0, 0, 0.2); border: 1px solid var(--glass-border); border-radius: 6px; padding: 0.5rem 0.75rem; color: white; cursor: pointer; text-align: left; min-height: 38px; display: flex; align-items: center; justify-content: space-between; font-size: 0.95rem; overflow: hidden; gap: 0.5rem; }
+        .multi-select-dropdown { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--modal-bg); border: 1px solid var(--glass-border); border-radius: 6px; max-height: 250px; overflow-y: auto; z-index: 9999; display: none; box-shadow: 0 10px 25px rgba(0,0,0,0.5); padding: 0.5rem; }
+        .multi-select-dropdown.show { display: block; }
+        .multi-select-option { padding: 0.5rem; display: flex; align-items: center; gap: 0.5rem; cursor: pointer; border-radius: 4px; color: var(--text-main); font-size: 0.9rem; word-break: break-all; }
+        .multi-select-option:hover { background: rgba(255, 255, 255, 0.1); }
+        .multi-select-option input { accent-color: var(--primary); cursor: pointer; }
+
+        /* Column Selection */
+        .columns-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 0.5rem;
+            max-height: 200px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+            color: var(--text-main);
+            cursor: pointer;
+            word-break: break-all;
+        }
+
+        .checkbox-label input[type="checkbox"] {
+            accent-color: var(--primary);
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        /* Buttons */
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+            text-decoration: none;
+            display: inline-block;
+            width: 100%;
+        }
+
+        .btn-sm {
+            padding: 0.25rem 0.75rem;
+            font-size: 0.85rem;
+            width: auto;
+        }
+
+        .btn:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
+        }
+
+        .btn:disabled {
+            background: var(--text-muted);
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-danger { background: var(--danger); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); }
+        .btn-danger:hover { background: #dc2626; box-shadow: 0 6px 16px rgba(239, 68, 68, 0.4); }
+        
+        .btn-success { background: var(--success); box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3); }
+        .btn-success:hover { background: #059669; box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4); }
+
+        .btn-warning { background: #f59e0b; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3); }
+        .btn-warning:hover { background: #d97706; box-shadow: 0 6px 16px rgba(245, 158, 11, 0.4); }
+
+        .actions {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+        }
+
+        .loading {
+            display: none;
+            margin-top: 2rem;
+            color: var(--primary);
+            font-weight: 600;
+            font-size: 1.2rem;
+            text-align: center;
+        }
+        
+        .loading.visible {
+            display: block;
+        }
+
+        /* Settings Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal {
+            background: var(--modal-bg);
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+
+        .modal-overlay.active .modal {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h2 {
+            margin: 0;
+            font-size: 1.5rem;
+        }
+
+        .btn-close {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        .btn-close:hover { color: white; }
+
+        .modal-body {
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .input-group label {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+
+        .input-group textarea, .input-group input[type="number"] {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            padding: 0.75rem;
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            resize: vertical;
+        }
+        
+        .input-group textarea {
+            min-height: 60px;
+        }
+
+        .input-group .help-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .modal-footer {
+            padding: 1.5rem;
+            border-top: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="glass-panel">
+        <h1>CRM Leads Sorter</h1>
+        <p class="subtitle">Intelligently separate good and bad leads instantly.</p>
+        
+        <button class="btn" id="btn-settings" style="margin-bottom: 2rem; background: rgba(255,255,255,0.1); box-shadow: none; width: auto;">⚙️ Edit Categorization Rules</button>
+
+        <div class="upload-area" id="upload-area">
+            <div class="upload-icon">📁</div>
+            <div class="upload-text" id="upload-text">Drag & Drop your Excel/CSV files here</div>
+            <div class="upload-hint">or click to browse</div>
+            <input type="file" id="file-input" multiple accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+        </div>
+
+        <div class="loading" id="loading">Processing...</div>
+
+        <div class="status-area" id="status-area">
+            
+            <div class="box-section" style="margin-bottom: 1.5rem; display: flex; align-items: center; gap: 1rem;">
+                <h3 style="margin: 0; border: none; padding: 0;">Selected Dataset:</h3>
+                <select id="dataset-selector" class="btn" style="flex: 1; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); box-shadow: none; text-align: left;"></select>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Good Leads</div>
+                    <div class="stat-value good" id="good-count">0</div>
+                    <button class="btn btn-success" id="btn-dl-good">Download Good</button>
+                    <button class="btn btn-sm" id="btn-dl-meta" style="margin-top: 0.5rem; background: #2563eb; box-shadow: none; border: 1px solid #3b82f6;">Export Meta CSV</button>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-label">Unclassified</div>
+                    <div class="stat-value unclassified" id="unclass-count">0</div>
+                    <button class="btn btn-warning" id="btn-dl-unclass">Download Unclassified</button>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-label">Bad Leads</div>
+                    <div class="stat-value bad" id="bad-count">0</div>
+                    <button class="btn btn-danger" id="btn-dl-bad">Download Bad</button>
+                </div>
+            </div>
+
+            <div class="box-section">
+                <h3>
+                    Data Filters
+                    <button class="btn btn-sm" id="btn-add-filter" style="background: rgba(255,255,255,0.1); box-shadow:none;">+ Add Filter</button>
+                </h3>
+                <div id="filters-list">
+                    <!-- Filters injected here -->
+                </div>
+                <div id="no-filters-msg" style="font-size: 0.9rem; color: var(--text-muted); font-style: italic;">
+                    No active filters. Exporting all leads.
+                </div>
+            </div>
+
+            <div class="box-section">
+                <h3>Select Columns to Export</h3>
+                <div class="columns-grid" id="columns-grid">
+                    <!-- Checkboxes injected here -->
+                </div>
+            </div>
+
+            <div style="text-align: center; font-size: 0.85rem; color: var(--text-muted);">
+                * Brokers are ignored and not included in any file.<br>
+                Total filtered rows: <span id="total-count">0</span> / <span id="total-original-count">0</span>
+            </div>
+        </div>
+    </div>
+</div>
+<button class="btn btn-sm" id="btn-reset" style="position: fixed; top: 1.5rem; left: 1.5rem; background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border); z-index: 100; display: none; width: auto; font-size: 0.95rem; padding: 0.5rem 1rem;">&larr; Process Another File</button>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settings-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2>Categorization Settings</h2>
+            <button class="btn-close" id="btn-close-settings">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 0.9rem; color: var(--text-muted); margin-top: 0; margin-bottom: 0.5rem;">Create rules to classify leads based on their column values. Rules are evaluated top to bottom.</p>
+            <div id="rules-container" style="display: flex; flex-direction: column; gap: 1rem;">
+                <!-- Rules injected here -->
+            </div>
+            <button class="btn btn-sm" id="btn-add-rule" style="background: rgba(255,255,255,0.1); box-shadow:none; align-self: flex-start; margin-top: 0.5rem;">+ Add Rule</button>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" style="background: var(--glass-border); box-shadow: none; width: auto;" id="btn-reset-settings">Clear All Rules</button>
+            <button class="btn" style="width: auto;" id="btn-save-settings">Save & Apply</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Utils ---
+    function naturalSort(a, b) {
+        return String(a).localeCompare(String(b), undefined, {numeric: true, sensitivity: 'base'});
+    }
+
+    // --- State Variables ---
+    let datasets = [];
+    let activeDatasetIndex = 0;
+
+    let originalCategorised = [];
+    let processedGood = [];
+    let processedBad = [];
+    let processedUnclass = [];
+    let allColumns = [];
+    let uniqueValuesPerColumn = {};
+    
+    let categorizationRules = [];
+    let tempRules = [];
+
+    // --- Load Settings ---
+    function loadSettings() {
+        const saved = localStorage.getItem('crmCategorizationRules');
+        if (saved) {
+            try {
+                categorizationRules = JSON.parse(saved);
+            } catch(e) {}
+        }
+    }
+    loadSettings();
+
+    function saveSettings() {
+        localStorage.setItem('crmCategorizationRules', JSON.stringify(categorizationRules));
+    }
+
+    // --- Settings UI Logic ---
+    const modal = document.getElementById('settings-modal');
+    const btnSettings = document.getElementById('btn-settings');
+    const btnCloseSettings = document.getElementById('btn-close-settings');
+    const btnSaveSettings = document.getElementById('btn-save-settings');
+    const btnResetSettings = document.getElementById('btn-reset-settings');
+    const btnAddRule = document.getElementById('btn-add-rule');
+
+    function closeSettings() {
+        modal.classList.remove('active');
+    }
+
+    btnSettings.addEventListener('click', () => {
+        if (datasets.length === 0) {
+            alert("Please upload a file first to configure rules based on your data.");
+            return;
+        }
+        tempRules = JSON.parse(JSON.stringify(categorizationRules));
+        renderRules();
+        modal.classList.add('active');
+    });
+
+    btnCloseSettings.addEventListener('click', closeSettings);
+    
+    btnAddRule.addEventListener('click', () => {
+        tempRules.push({ col: "", vals: [], category: "good" });
+        renderRules();
+    });
+
+    btnSaveSettings.addEventListener('click', () => {
+        tempRules = tempRules.filter(r => r.col && r.vals && r.vals.length > 0);
+        categorizationRules = JSON.parse(JSON.stringify(tempRules));
+        saveSettings();
+        closeSettings();
+        
+        if (datasets.length > 0) {
+            selectDataset(activeDatasetIndex); // Re-apply logic
+        }
+    });
+
+    btnResetSettings.addEventListener('click', () => {
+        if(confirm("Are you sure you want to clear all categorization rules?")) {
+            tempRules = [];
+            renderRules();
+        }
+    });
+
+    function renderRules() {
+        const container = document.getElementById('rules-container');
+        container.innerHTML = '';
+        
+        if (tempRules.length === 0) {
+            container.innerHTML = '<div style="font-size:0.9rem; color:var(--text-muted); font-style:italic;">No rules defined. All leads will be Unclassified.</div>';
+            return;
+        }
+
+        tempRules.forEach((rule, index) => {
+            const row = document.createElement('div');
+            row.style.display = 'flex';
+            row.style.gap = '0.5rem';
+            row.style.alignItems = 'center';
+            row.style.background = 'rgba(0,0,0,0.2)';
+            row.style.padding = '0.75rem';
+            row.style.borderRadius = '8px';
+            row.style.border = '1px solid var(--glass-border)';
+            
+            // Column Select
+            const colSelect = document.createElement('select');
+            colSelect.style.flex = '1';
+            colSelect.style.minWidth = '0';
+            colSelect.innerHTML = '<option value="">-- Column --</option>';
+            allColumns.forEach(col => {
+                const opt = document.createElement('option');
+                opt.value = col;
+                opt.text = col;
+                colSelect.appendChild(opt);
+            });
+            colSelect.value = rule.col || "";
+            
+            // Value MultiSelect Container
+            const valContainer = document.createElement('div');
+            valContainer.style.flex = '1.5';
+            valContainer.style.minWidth = '0';
+            
+            let ms;
+            const initMultiSelect = () => {
+                valContainer.innerHTML = '';
+                if (colSelect.value) {
+                    const options = Array.from(uniqueValuesPerColumn[colSelect.value] || []).sort(naturalSort);
+                    rule.vals.forEach(v => {
+                        if (!options.includes(v)) options.push(v);
+                    });
+                    ms = createMultiSelect(options, rule.vals, (newVals) => {
+                        rule.vals = newVals;
+                    });
+                    valContainer.appendChild(ms.container);
+                }
+            };
+            
+            colSelect.addEventListener('change', () => {
+                rule.col = colSelect.value;
+                rule.vals = [];
+                initMultiSelect();
+            });
+            initMultiSelect();
+            
+            // Category Select
+            const catSelect = document.createElement('select');
+            catSelect.style.flex = '1';
+            catSelect.style.minWidth = '0';
+            catSelect.innerHTML = `
+                <option value="good">Good Lead</option>
+                <option value="bad">Bad Lead</option>
+                <option value="broker">Broker</option>
+            `;
+            catSelect.value = rule.category || "good";
+            catSelect.addEventListener('change', () => rule.category = catSelect.value);
+            
+            // Remove Button
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'btn-remove-filter';
+            removeBtn.innerHTML = '&times;';
+            removeBtn.addEventListener('click', () => {
+                tempRules.splice(index, 1);
+                renderRules();
+            });
+            
+            // select styling
+            [colSelect, catSelect].forEach(el => {
+                el.style.background = 'rgba(0,0,0,0.3)';
+                el.style.border = '1px solid var(--glass-border)';
+                el.style.borderRadius = '6px';
+                el.style.padding = '0.5rem';
+                el.style.color = 'white';
+                el.style.fontFamily = 'Outfit, sans-serif';
+            });
+            
+            [colSelect, catSelect].forEach(el => {
+                Array.from(el.options).forEach(opt => opt.style.background = 'var(--modal-bg)');
+            });
+
+            row.appendChild(colSelect);
+            row.appendChild(valContainer);
+            
+            const arrow = document.createElement('span');
+            arrow.innerHTML = '&rarr;';
+            arrow.style.color = 'var(--text-muted)';
+            row.appendChild(arrow);
+            
+            row.appendChild(catSelect);
+            row.appendChild(removeBtn);
+            
+            container.appendChild(row);
+        });
+    }
+
+    // --- MultiSelect Component ---
+    function createMultiSelect(options, selectedValues, onChange) {
+        const container = document.createElement('div');
+        container.className = 'multi-select-container';
+        
+        const btn = document.createElement('div');
+        btn.className = 'multi-select-btn';
+        
+        const textSpan = document.createElement('span');
+        textSpan.style.overflow = 'hidden';
+        textSpan.style.textOverflow = 'ellipsis';
+        textSpan.style.whiteSpace = 'nowrap';
+        textSpan.style.flex = '1';
+        
+        const arrow = document.createElement('span');
+        arrow.innerHTML = '&#9662;';
+        
+        btn.appendChild(textSpan);
+        btn.appendChild(arrow);
+        
+        const dropdown = document.createElement('div');
+        dropdown.className = 'multi-select-dropdown';
+        
+        const updateText = () => {
+            if (selectedValues.length === 0) {
+                textSpan.innerText = "-- Select Values --";
+                textSpan.style.color = "var(--text-muted)";
+            } else {
+                textSpan.innerText = selectedValues.join(', ');
+                textSpan.style.color = "white";
+            }
+        };
+        updateText();
+        
+        options.forEach(opt => {
+            const lbl = document.createElement('label');
+            lbl.className = 'multi-select-option';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = opt;
+            cb.checked = selectedValues.includes(opt);
+            
+            cb.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    if (!selectedValues.includes(opt)) selectedValues.push(opt);
+                } else {
+                    const idx = selectedValues.indexOf(opt);
+                    if (idx > -1) selectedValues.splice(idx, 1);
+                }
+                updateText();
+                if (onChange) onChange(selectedValues);
+            });
+            
+            lbl.appendChild(cb);
+            lbl.appendChild(document.createTextNode(opt === "" ? "(Empty)" : opt));
+            dropdown.appendChild(lbl);
+        });
+        
+        btn.addEventListener('click', (e) => {
+            document.querySelectorAll('.multi-select-dropdown').forEach(d => {
+                if (d !== dropdown) d.classList.remove('show');
+            });
+            dropdown.classList.toggle('show');
+            e.stopPropagation();
+        });
+        
+        dropdown.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
+        
+        container.appendChild(btn);
+        container.appendChild(dropdown);
+        
+        return { container };
+    }
+
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.multi-select-dropdown').forEach(d => d.classList.remove('show'));
+    });
+
+    // --- Core Logic ---
+    function _parse_budget_cr(raw) {
+        if (!raw) return null;
+        raw = String(raw).trim().toLowerCase();
+        
+        raw = raw.replace(/[^\d.a-z]/g, ' ').replace(/\s+/g, ' ');
+
+        let m = raw.match(/(\d+(?:\.\d+)?)\s*(?:cr|crore|l|lac|lakh)?\s*(?:to)?\s*(\d+(?:\.\d+)?)/);
+        if (m && parseFloat(m[2]) > parseFloat(m[1])) {
+             let v1 = parseFloat(m[1]);
+             if (v1 > 100 && v1 < 10000) v1 = v1 / 100;
+             return v1;
+        }
+
+        m = raw.match(/(\d+(?:\.\d+)?)\s*(?:cr|crore)/);
+        if (m) return parseFloat(m[1]);
+        m = raw.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh)/);
+        if (m) return parseFloat(m[1]) / 100;
+        m = raw.match(/(\d+(?:\.\d+)?)/);
+        if (m) {
+            let v = parseFloat(m[1]);
+            return v < 100 ? v : v / 100;
+        }
+        return null;
+    }
+
+    function _categorise(row) {
+        for (const rule of categorizationRules) {
+            if (!rule.col || !rule.vals || rule.vals.length === 0) continue;
+            let val = String(row[rule.col] || "");
+            if (rule.col.toLowerCase().replace(/[^a-z]/g, '') === 'budget' && row['__budget_range']) {
+                val = row['__budget_range'];
+            }
+            if (rule.vals.includes(val)) {
+                return rule.category;
+            }
+        }
+        return "unclassified";
+    }
+
+    function categoriseRows(rows) {
+        const result = [];
+        for (const row of rows) {
+            const cat = _categorise(row);
+            Object.defineProperty(row, '__category', {
+                value: cat,
+                enumerable: false,
+                configurable: true
+            });
+            result.push(row);
+        }
+        return result;
+    }
+
+
+    // --- UI Elements ---
+    const uploadArea = document.getElementById('upload-area');
+    const fileInput = document.getElementById('file-input');
+    const uploadText = document.getElementById('upload-text');
+    const statusArea = document.getElementById('status-area');
+    const loading = document.getElementById('loading');
+    
+    const goodCount = document.getElementById('good-count');
+    const badCount = document.getElementById('bad-count');
+    const unclassCount = document.getElementById('unclass-count');
+    const totalCount = document.getElementById('total-count');
+    const totalOrigCount = document.getElementById('total-original-count');
+
+    const btnDlGood = document.getElementById('btn-dl-good');
+    const btnDlMeta = document.getElementById('btn-dl-meta');
+    const btnDlBad = document.getElementById('btn-dl-bad');
+    const btnDlUnclass = document.getElementById('btn-dl-unclass');
+    const btnReset = document.getElementById('btn-reset');
+    
+    const datasetSelector = document.getElementById('dataset-selector');
+
+    const columnsGrid = document.getElementById('columns-grid');
+    const filtersList = document.getElementById('filters-list');
+    const btnAddFilter = document.getElementById('btn-add-filter');
+    const noFiltersMsg = document.getElementById('no-filters-msg');
+
+    // --- Event Listeners ---
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        uploadArea.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        uploadArea.addEventListener(eventName, () => uploadArea.classList.add('dragover'), false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        uploadArea.addEventListener(eventName, () => uploadArea.classList.remove('dragover'), false);
+    });
+
+    uploadArea.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        if (dt.files.length) handleFiles(dt.files);
+    });
+
+    fileInput.addEventListener('change', function() {
+        if (this.files.length) handleFiles(this.files);
+    });
+
+    btnReset.addEventListener('click', resetUI);
+
+    function sanitizeFilename(name) {
+        if (!name) return "export";
+        return name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    }
+
+    btnDlGood.addEventListener('click', () => downloadExcel(processedGood, "good_leads_" + sanitizeFilename(datasets[activeDatasetIndex]?.name) + ".xlsx"));
+    btnDlMeta.addEventListener('click', () => downloadMetaAudience(processedGood, "meta_audience_" + sanitizeFilename(datasets[activeDatasetIndex]?.name) + ".csv"));
+    btnDlBad.addEventListener('click', () => downloadExcel(processedBad, "bad_leads_" + sanitizeFilename(datasets[activeDatasetIndex]?.name) + ".xlsx"));
+    btnDlUnclass.addEventListener('click', () => downloadExcel(processedUnclass, "unclassified_leads_" + sanitizeFilename(datasets[activeDatasetIndex]?.name) + ".xlsx"));
+
+    datasetSelector.addEventListener('change', () => {
+        selectDataset(parseInt(datasetSelector.value));
+    });
+
+    btnAddFilter.addEventListener('click', addFilterRow);
+
+    // --- Filter Logic ---
+    function addFilterRow() {
+        noFiltersMsg.style.display = 'none';
+
+        const row = document.createElement('div');
+        row.className = 'filter-row';
+        
+        const colSelect = document.createElement('select');
+        colSelect.innerHTML = '<option value="">-- Select Column --</option>';
+        allColumns.forEach(col => {
+            const opt = document.createElement('option');
+            opt.value = col;
+            opt.text = col;
+            colSelect.appendChild(opt);
+        });
+        
+        const valContainer = document.createElement('div');
+        valContainer.style.flex = '1';
+        valContainer.style.minWidth = '200px';
+        
+        let ruleVals = [];
+        
+        colSelect.addEventListener('change', () => {
+            valContainer.innerHTML = '';
+            ruleVals = [];
+            if (colSelect.value) {
+                const vals = Array.from(uniqueValuesPerColumn[colSelect.value] || []).sort(naturalSort);
+                const ms = createMultiSelect(vals, ruleVals, (newVals) => {
+                    ruleVals = newVals;
+                    applyFilters();
+                });
+                valContainer.appendChild(ms.container);
+            }
+            applyFilters();
+        });
+        
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'btn-remove-filter';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.title = "Remove Filter";
+        removeBtn.addEventListener('click', () => {
+            row.remove();
+            if (filtersList.children.length === 0) {
+                noFiltersMsg.style.display = 'block';
+            }
+            applyFilters();
+        });
+        
+        row.appendChild(colSelect);
+        row.appendChild(valContainer);
+        row.appendChild(removeBtn);
+        filtersList.appendChild(row);
+    }
+
+    function applyFilters() {
+        const rows = filtersList.querySelectorAll('.filter-row');
+        const activeFilters = [];
+        rows.forEach(r => {
+            const col = r.querySelector('select').value;
+            const checked = r.querySelectorAll('.multi-select-option input:checked');
+            const vals = Array.from(checked).map(cb => cb.value);
+            if (col && vals.length > 0) {
+                activeFilters.push({ col, vals });
+            }
+        });
+        
+        let currentSet = originalCategorised;
+        activeFilters.forEach(f => {
+            currentSet = currentSet.filter(item => {
+                let val = String(item[f.col] || "");
+                if (f.col.toLowerCase().replace(/[^a-z]/g, '') === 'budget' && item['__budget_range']) {
+                    val = item['__budget_range'];
+                }
+                return f.vals.includes(val);
+            });
+        });
+        
+        processedGood = currentSet.filter(r => r.__category === "good");
+        processedUnclass = currentSet.filter(r => r.__category === "unclassified");
+        processedBad = currentSet.filter(r => r.__category === "bad" || r.__category === "broker");
+        
+        goodCount.innerText = processedGood.length.toLocaleString();
+        badCount.innerText = processedBad.length.toLocaleString();
+        unclassCount.innerText = processedUnclass.length.toLocaleString();
+        totalCount.innerText = currentSet.length.toLocaleString();
+
+        btnDlGood.disabled = processedGood.length === 0;
+        btnDlMeta.disabled = processedGood.length === 0;
+        btnDlBad.disabled = processedBad.length === 0;
+        btnDlUnclass.disabled = processedUnclass.length === 0;
+    }
+
+     // --- Main File Handling ---
+    function handleFiles(files) {
+        uploadText.innerText = `Processing ${files.length} file(s)...`;
+        loading.classList.add('visible');
+        uploadArea.style.display = 'none';
+
+        let filesProcessed = 0;
+        datasets = [];
+
+        Array.from(files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    
+                    workbook.SheetNames.forEach(sheetName => {
+                        const worksheet = workbook.Sheets[sheetName];
+                        const rows = XLSX.utils.sheet_to_json(worksheet, {defval: ""});
+                        
+                        if(rows.length > 0) {
+                            processDataset(rows, file.name, sheetName);
+                        }
+                    });
+                } catch (err) {
+                    console.error("Error processing file", file.name, err);
+                }
+                
+                filesProcessed++;
+                if (filesProcessed === files.length) {
+                    finalizeUploads();
+                }
+            };
+            reader.onerror = function() {
+                console.error("Error reading file", file.name);
+                filesProcessed++;
+                if (filesProcessed === files.length) {
+                    finalizeUploads();
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    function processDataset(rows, fileName, sheetName) {
+        const colSet = new Set();
+        const uniqueValues = {};
+        
+        rows.forEach(r => {
+            Object.keys(r).forEach(k => colSet.add(k));
+            
+            const budgetKey = Object.keys(r).find(k => k.toLowerCase().replace(/[^a-z]/g, '') === 'budget');
+            if (budgetKey) {
+                const raw_budget = r[budgetKey];
+                const cr = _parse_budget_cr(raw_budget);
+                if (cr !== null) {
+                    let lower = Math.floor(cr);
+                    let upper = lower + 1;
+                    r['__budget_range'] = cr >= 20 ? "20+ Cr" : `${lower}-${upper} Cr`;
+                } else {
+                    r['__budget_range'] = "Unknown";
+                }
+            }
+        });
+        
+        const cols = Array.from(colSet);
+        
+        cols.forEach(c => uniqueValues[c] = new Set());
+        rows.forEach(r => {
+            cols.forEach(c => {
+                let val = String(r[c] || "");
+                if (c.toLowerCase().replace(/[^a-z]/g, '') === 'budget' && r['__budget_range']) {
+                    val = r['__budget_range'];
+                }
+                uniqueValues[c].add(val);
+            });
+        });
+        
+        datasets.push({
+            name: `${fileName} - ${sheetName}`,
+            allColumns: cols,
+            uniqueValuesPerColumn: uniqueValues,
+            originalRows: rows
+        });
+    }
+
+    function finalizeUploads() {
+        if (datasets.length === 0) {
+            alert("No valid data found in the uploaded files.");
+            resetUI();
+            return;
+        }
+
+        datasetSelector.innerHTML = '';
+        datasets.forEach((ds, idx) => {
+            const opt = document.createElement('option');
+            opt.value = idx;
+            opt.text = `${ds.name} (${ds.originalRows.length} rows)`;
+            datasetSelector.appendChild(opt);
+        });
+
+        loading.classList.remove('visible');
+        statusArea.classList.add('visible');
+        document.getElementById('btn-reset').style.display = 'block';
+
+        selectDataset(0);
+    }
+
+    function selectDataset(index) {
+        activeDatasetIndex = index;
+        const ds = datasets[index];
+        
+        originalCategorised = categoriseRows(ds.originalRows);
+        allColumns = ds.allColumns;
+        uniqueValuesPerColumn = ds.uniqueValuesPerColumn;
+        
+        totalOrigCount.innerText = originalCategorised.length.toLocaleString();
+        
+        populateColumns(allColumns);
+        
+        filtersList.innerHTML = '';
+        noFiltersMsg.style.display = 'block';
+        
+        applyFilters();
+    }
+
+    function populateColumns(cols) {
+        columnsGrid.innerHTML = '';
+        cols.forEach(col => {
+            const label = document.createElement('label');
+            label.className = 'checkbox-label';
+            
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = col;
+            cb.checked = true;
+            
+            label.appendChild(cb);
+            label.appendChild(document.createTextNode(col));
+            columnsGrid.appendChild(label);
+        });
+    }
+
+    function getSelectedColumns() {
+        const checkboxes = columnsGrid.querySelectorAll('input[type="checkbox"]');
+        const selected = [];
+        checkboxes.forEach(cb => {
+            if (cb.checked) selected.push(cb.value);
+        });
+        return selected;
+    }
+
+    function downloadExcel(dataArray, filename) {
+        if (!dataArray || dataArray.length === 0) return;
+        
+        const selectedCols = getSelectedColumns();
+        
+        if (selectedCols.length === 0) {
+            alert("Please select at least one column to export.");
+            return;
+        }
+
+        const filteredData = dataArray.map(row => {
+            const newRow = {};
+            selectedCols.forEach(col => {
+                newRow[col] = row[col] !== undefined ? row[col] : "";
+            });
+            return newRow;
+        });
+
+        const worksheet = XLSX.utils.json_to_sheet(filteredData, {header: selectedCols});
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Leads");
+        XLSX.writeFile(workbook, filename);
+    }
+
+    function downloadMetaAudience(dataArray, filename) {
+        if (!dataArray || dataArray.length === 0) return;
+        
+        const mappedData = dataArray.map(row => {
+            const findKey = (keywords) => {
+                const keys = Object.keys(row);
+                for (let k of keys) {
+                    let kl = k.toLowerCase().replace(/[^a-z]/g, '');
+                    for (let kw of keywords) {
+                        if (kl.includes(kw)) return k;
+                    }
+                }
+                return null;
+            };
+
+            const nameKey = findKey(['name', 'full', 'customer']);
+            const rawName = nameKey ? String(row[nameKey] || "").trim() : "";
+            const parts = rawName.split(" ");
+            const fn = parts[0] || "";
+            const ln = parts.length > 1 ? parts.slice(1).join(" ") : "";
+            
+            const budgetKey = findKey(['budget']);
+            const rawBudget = budgetKey ? String(row[budgetKey] || "").trim() : "";
+            let value = "";
+            if (rawBudget) {
+                const cr = _parse_budget_cr(rawBudget);
+                if (cr !== null) {
+                    value = cr * 10000000;
+                }
+            }
+            
+            const phoneKey = findKey(['phone', 'mobile', 'contact', 'number']);
+            let phone = phoneKey ? String(row[phoneKey] || "").trim() : "";
+            let digits = phone.replace(/\D/g, '');
+            if (digits.length === 10) {
+                phone = "+91" + digits;
+            } else if (digits.length > 10 && digits.startsWith('91')) {
+                phone = "+" + digits;
+            }
+            
+            const emailKey = findKey(['email', 'mail']);
+            const email = emailKey ? String(row[emailKey] || "").trim() : "";
+            
+            const cityKey = findKey(['city', 'location']);
+            const ct = cityKey ? String(row[cityKey] || "").trim() : "";
+
+            return {
+                email: email,
+                phone: phone,
+                fn: fn,
+                ln: ln,
+                ct: ct,
+                st: "",
+                country: "IN",
+                value: value
+            };
+        });
+
+        const header = ["email", "phone", "fn", "ln", "ct", "st", "country", "value"];
+        const worksheet = XLSX.utils.json_to_sheet(mappedData, {header: header});
+        const csv = XLSX.utils.sheet_to_csv(worksheet);
+        
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.setAttribute("href", url);
+        link.setAttribute("download", filename);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    function resetUI() {
+        fileInput.value = "";
+        uploadText.innerText = "Drag & Drop your Excel/CSV files here";
+        uploadArea.style.display = 'block';
+        statusArea.classList.remove('visible');
+        loading.classList.remove('visible');
+        document.getElementById('btn-reset').style.display = 'none';
+        
+        datasets = [];
+        activeDatasetIndex = 0;
+        
+        processedGood = [];
+        processedBad = [];
+        processedUnclass = [];
+        originalCategorised = [];
+        columnsGrid.innerHTML = '';
+        filtersList.innerHTML = '';
+        noFiltersMsg.style.display = 'block';
+    }
+
+</script>
+</body>
+</html>
